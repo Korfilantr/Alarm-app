@@ -131,12 +131,13 @@ final class CameraSquatCounter: NSObject, ObservableObject, AVCaptureVideoDataOu
         }
         // Angle at b between a and c, in pixel space so the aspect ratio doesn't distort it.
         func angle(_ a: VNRecognizedPoint, _ b: VNRecognizedPoint, _ c: VNRecognizedPoint) -> Double {
-            let v1 = CGVector(dx: (a.location.x - b.location.x) * width, dy: (a.location.y - b.location.y) * height)
-            let v2 = CGVector(dx: (c.location.x - b.location.x) * width, dy: (c.location.y - b.location.y) * height)
-            let dot = v1.dx * v2.dx + v1.dy * v2.dy
-            let mag = (v1.dx * v1.dx + v1.dy * v1.dy).squareRoot() * (v2.dx * v2.dx + v2.dy * v2.dy).squareRoot()
+            let x1 = Double(a.location.x - b.location.x) * width, y1 = Double(a.location.y - b.location.y) * height
+            let x2 = Double(c.location.x - b.location.x) * width, y2 = Double(c.location.y - b.location.y) * height
+            let dot: Double = x1 * x2 + y1 * y2
+            let mag: Double = (x1 * x1 + y1 * y1).squareRoot() * (x2 * x2 + y2 * y2).squareRoot()
             guard mag > 0 else { return 180 }
-            return acos(max(-1, min(1, dot / mag))) * 180 / .pi
+            let cosine: Double = Swift.max(-1.0, Swift.min(1.0, dot / mag))
+            return Foundation.acos(cosine) * 180.0 / Double.pi
         }
 
         var angles: [Double] = []
