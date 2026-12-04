@@ -1,0 +1,82 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build watch app
+        run: |
+          xcodebuild -project Rise.xcodeproj -target RiseWatch -sdk watchos \
+            -configuration Release SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          test -d build/Release-watchos/RiseWatch.app
+
+      - name: Build iPhone app
+        run: |
+          xcodebuild -project Rise.xcodeproj -target Rise -sdk iphoneos \
+            -configuration Release SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          test -d build/Release-iphoneos/Rise.app
+
+      - name: Package IPA
+        run: |
+          rm -rf Payload && mkdir -p Payload
+          cp -R build/Release-iphoneos/Rise.app Payload/
+          mkdir -p Payload/Rise.app/Watch
+          cp -R build/Release-watchos/RiseWatch.app Payload/Rise.app/Watch/
+          zip -qry Rise.ipa Payload
+          ls -lh Rise.ipa
+          unzip -l Rise.ipa | grep -E "Info.plist$"
+
+      - name: Version
+        id: v
+        run: |
+          echo "version=0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "tag=v0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Make AltStore source
+        run: python3 scripts/make_source.py Rise.ipa "${{ steps.v.outputs.version }}" "${{ steps.v.outputs.tag }}" source.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rise-${{ steps.v.outputs.version }}
+          path: |
+            Rise.ipa
+            source.json
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.v.outputs.tag }}" Rise.ipa source.json \
+            --target "${{ github.sha }}" \
+            --title "Rise ${{ steps.v.outputs.version }}" \
+            --notes "Built from ${{ github.ref_name }} at ${{ github.sha }}." \
+            --latest
