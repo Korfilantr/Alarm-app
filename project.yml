@@ -7,16 +7,17 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 targets:
   Rise:
     type: application
     platform: iOS
-    sources: [iOS]
+    sources: [iOS, Shared]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.korfilantr.rise
@@ -28,13 +29,22 @@ targets:
         CFBundleDisplayName: Rise
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarStyle: UIStatusBarStyleLightContent
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleURLTypes:
+          - CFBundleURLName: com.korfilantr.rise
+            CFBundleURLSchemes: [rise]
+        LSApplicationQueriesSchemes: [shortcuts]
         NSAlarmKitUsageDescription: Rise schedules your wake-up alarms so they ring through silent mode and Focus.
+        NSCameraUsageDescription: Rise uses the camera to count your morning squats. Video is analysed on your iPhone and never saved.
+        NSMotionUsageDescription: Rise uses motion to count squats while you hold your phone.
   RiseWatch:
     type: application
     platform: watchOS
-    sources: [Watch]
+    sources: [Watch, Shared]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.korfilantr.rise.watchkitapp
@@ -49,4 +59,4 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.korfilantr.rise
         WKBackgroundModes: [smart-alarm]
-        NSMotionUsageDescription: Rise reads wrist motion during your wake window to find a restless moment to wake you.
+        NSMotionUsageDescription: Rise reads wrist motion during your wake window to find a restless moment to wake you, and to count squats.

@@ -34,9 +34,9 @@ jobs:
       - name: Version
         id: v
         run: |
-          echo "version=0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "version=0.2.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
-          echo "tag=v0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "tag=v0.2.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       - name: Build watch app
         run: |
@@ -44,7 +44,9 @@ jobs:
             -configuration Release SYMROOT="$PWD/build" \
             MARKETING_VERSION="${{ steps.v.outputs.version }}" \
             CURRENT_PROJECT_VERSION="${{ steps.v.outputs.build }}" \
-            CODE_SIGNING_ALLOWED=NO build | tail -40
+            CODE_SIGNING_ALLOWED=NO build > watch-build.log 2>&1 \
+            || { grep -E "error:|fatal" watch-build.log | sort -u | head -60; tail -20 watch-build.log; exit 1; }
+          grep -E "warning:" watch-build.log | sort -u | head -30 || true
           test -d build/Release-watchos/RiseWatch.app
 
       - name: Build iPhone app
@@ -53,20 +55,30 @@ jobs:
             -configuration Release SYMROOT="$PWD/build" \
             MARKETING_VERSION="${{ steps.v.outputs.version }}" \
             CURRENT_PROJECT_VERSION="${{ steps.v.outputs.build }}" \
-            CODE_SIGNING_ALLOWED=NO build | tail -40
+            CODE_SIGNING_ALLOWED=NO build > ios-build.log 2>&1 \
+            || { grep -E "error:|fatal" ios-build.log | sort -u | head -60; tail -20 ios-build.log; exit 1; }
+          grep -E "warning:" ios-build.log | sort -u | head -30 || true
           test -d build/Release-iphoneos/Rise.app
 
-      - name: Package IPA
+      - name: Package IPAs
         run: |
+          # Rise.ipa: iPhone app only. AltStore's signer crashes on an embedded
+          # Watch/ app (it only provisions PlugIns), so the AltStore build must not carry one.
           rm -rf Payload && mkdir -p Payload
           cp -R build/Release-iphoneos/Rise.app Payload/
+          zip -qry Rise.ipa Payload
+          # Rise-with-Watch.ipa: same app plus the watch app, for signers that support watch apps.
           mkdir -p Payload/Rise.app/Watch
           cp -R build/Release-watchos/RiseWatch.app Payload/Rise.app/Watch/
-          zip -qry Rise.ipa Payload
-          ls -lh Rise.ipa
-          unzip -l Rise.ipa | grep -E "Info.plist$"
+          zip -qry Rise-with-Watch.ipa Payload
+          ls -lh *.ipa
+
+      - name: Check IPAs
+        run: python3 scripts/check_ipa.py Rise.ipa Rise-with-Watch.ipa
 
       - name: Make AltStore source
+        env:
+          RELEASE_NOTES: ${{ github.event.head_commit.message }}
         run: python3 scripts/make_source.py Rise.ipa "${{ steps.v.outputs.tag }}" source.json
 
       - uses: actions/upload-artifact@v4
@@ -74,14 +86,15 @@ jobs:
           name: Rise-${{ steps.v.outputs.version }}
           path: |
             Rise.ipa
+            Rise-with-Watch.ipa
             source.json
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.v.outputs.tag }}" Rise.ipa source.json \
+          gh release create "${{ steps.v.outputs.tag }}" Rise.ipa Rise-with-Watch.ipa source.json \
             --target "${{ github.sha }}" \
             --title "Rise ${{ steps.v.outputs.version }}" \
-            --notes "Built from ${{ github.ref_name }} at ${{ github.sha }}." \
+            --notes "Rise.ipa is the AltStore build (iPhone app). Rise-with-Watch.ipa adds the Apple Watch app for signers that support watch apps. Built from ${{ github.ref_name }} at ${{ github.sha }}." \
             --latest

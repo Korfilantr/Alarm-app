@@ -37,38 +37,61 @@ print(f"IPA: {bundle_id} {version} ({build}), watch apps: {len(watch_infos)}")
 repo = os.environ.get("GITHUB_REPOSITORY", "Korfilantr/Alarm-app")
 base = f"https://github.com/{repo}"
 
+privacy = {k: v for k, v in info.items() if k.endswith("UsageDescription")}
+icon = f"https://raw.githubusercontent.com/{repo}/{os.environ.get('GITHUB_SHA', 'main')}/assets/icon.png"
+size = os.path.getsize(ipa)
+date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+download = f"{base}/releases/download/{tag}/Rise.ipa"
+notes = (os.environ.get("RELEASE_NOTES") or f"Build {tag}").strip().splitlines()[0]
+
+# Same shape as the Throwback source that installs fine in Damir's AltStore,
+# including the legacy top-level version fields older AltStore versions read.
 source = {
     "name": "Rise",
     "identifier": "com.korfilantr.rise.source",
+    "subtitle": "Smart wake-up alarm for iPhone and Apple Watch.",
+    "description": "Builds of Rise for AltStore. Add this source to get updates in AltStore.",
+    "website": base,
     "sourceURL": f"{base}/releases/latest/download/source.json",
-    "subtitle": "Smart wake-up alarm for iPhone and Apple Watch",
-    "iconURL": f"https://raw.githubusercontent.com/{repo}/{os.environ.get('GITHUB_SHA', 'main')}/assets/icon.png",
+    "iconURL": icon,
     "tintColor": "#FF8A00",
+    "nsfw": False,
+    "featuredApps": [bundle_id],
     "apps": [{
         "name": "Rise",
         "bundleIdentifier": bundle_id,
         "developerName": "Korfilantr",
-        "subtitle": "Smart wake window, squats, check-ins",
-        "localizedDescription": "Smart wake-up alarm: wakes you at a restless moment in your window, rings on iPhone and Apple Watch, and makes sure you stay up.",
-        "iconURL": f"https://raw.githubusercontent.com/{repo}/{os.environ.get('GITHUB_SHA', 'main')}/assets/icon.png",
+        "subtitle": "Wake at a restless moment, then actually get up.",
+        "localizedDescription": (
+            "Rise is a smart alarm for iPhone and Apple Watch.\n\n"
+            "• Smart window: your watch wakes you at a restless moment before your wake time\n"
+            "• Rings on iPhone and Apple Watch through silent mode and Focus (AlarmKit)\n"
+            "• Morning routine: lights on via your Shortcut, squats counted by camera, phone or watch\n"
+            "• Go back to bed and the alarm comes back; quiet check-ins afterwards escalate if missed\n"
+            "• Routines for alternating weeks, history of every morning\n\n"
+            "This AltStore build is the iPhone app. The Apple Watch app is in Rise-with-Watch.ipa on the GitHub release."
+        ),
+        "iconURL": icon,
         "tintColor": "#FF8A00",
         "category": "utilities",
         "versions": [{
             "version": version,
             "buildVersion": build,
-            "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "localizedDescription": f"Build {tag}",
-            "downloadURL": f"{base}/releases/download/{tag}/Rise.ipa",
-            "size": os.path.getsize(ipa),
-            "minOSVersion": "26.0",
+            "date": date,
+            "localizedDescription": notes,
+            "downloadURL": download,
+            "size": size,
+            "minOSVersion": info.get("MinimumOSVersion", "26.0"),
         }],
         "appPermissions": {
             "entitlements": [],
-            "privacy": {
-                "NSAlarmKitUsageDescription": "Rise schedules your wake-up alarms so they ring through silent mode and Focus.",
-                "NSMotionUsageDescription": "Rise reads wrist motion during your wake window to find a restless moment to wake you.",
-            },
+            "privacy": privacy,
         },
+        "version": version,
+        "versionDate": date,
+        "versionDescription": notes,
+        "downloadURL": download,
+        "size": size,
     }],
     "news": [],
 }
