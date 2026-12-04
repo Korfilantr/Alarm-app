@@ -1,11 +1,39 @@
 #!/usr/bin/env python3
 """Write an AltStore source JSON describing the IPA built in this run.
 
-Usage: make_source.py <ipa> <version> <tag> <out>
-"""
-import json, os, sys, datetime
+The version and build number are read from the IPA itself, so the source can
+never disagree with what AltStore downloads.
 
-ipa, version, tag, out = sys.argv[1:5]
+Usage: make_source.py <ipa> <tag> <out>
+"""
+import json, os, sys, datetime, plistlib, re, zipfile
+
+ipa, tag, out = sys.argv[1:4]
+
+
+def read_plists(path):
+    """Return (main app Info.plist, list of watch app Info.plists) from the IPA."""
+    main, watch = None, []
+    with zipfile.ZipFile(path) as z:
+        for name in z.namelist():
+            if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", name):
+                main = plistlib.loads(z.read(name))
+            elif re.fullmatch(r"Payload/[^/]+\.app/Watch/[^/]+\.app/Info\.plist", name):
+                watch.append(plistlib.loads(z.read(name)))
+    if main is None:
+        sys.exit("No main app Info.plist found in IPA")
+    return main, watch
+
+
+info, watch_infos = read_plists(ipa)
+version = info["CFBundleShortVersionString"]
+build = info["CFBundleVersion"]
+bundle_id = info["CFBundleIdentifier"]
+for w in watch_infos:
+    if (w["CFBundleShortVersionString"], w["CFBundleVersion"]) != (version, build):
+        sys.exit(f"Watch app version {w['CFBundleShortVersionString']} ({w['CFBundleVersion']}) "
+                 f"does not match iPhone app {version} ({build})")
+print(f"IPA: {bundle_id} {version} ({build}), watch apps: {len(watch_infos)}")
 repo = os.environ.get("GITHUB_REPOSITORY", "Korfilantr/Alarm-app")
 base = f"https://github.com/{repo}"
 
@@ -18,7 +46,7 @@ source = {
     "tintColor": "#FF8A00",
     "apps": [{
         "name": "Rise",
-        "bundleIdentifier": "com.korfilantr.rise",
+        "bundleIdentifier": bundle_id,
         "developerName": "Korfilantr",
         "subtitle": "Smart wake window, squats, check-ins",
         "localizedDescription": "Smart wake-up alarm: wakes you at a restless moment in your window, rings on iPhone and Apple Watch, and makes sure you stay up.",
@@ -27,7 +55,7 @@ source = {
         "category": "utilities",
         "versions": [{
             "version": version,
-            "buildVersion": os.environ.get("GITHUB_RUN_NUMBER", "1"),
+            "buildVersion": build,
             "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "localizedDescription": f"Build {tag}",
             "downloadURL": f"{base}/releases/download/{tag}/Rise.ipa",

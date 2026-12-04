@@ -31,10 +31,19 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      - name: Version
+        id: v
+        run: |
+          echo "version=0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "build=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "tag=v0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
       - name: Build watch app
         run: |
           xcodebuild -project Rise.xcodeproj -target RiseWatch -sdk watchos \
             -configuration Release SYMROOT="$PWD/build" \
+            MARKETING_VERSION="${{ steps.v.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.v.outputs.build }}" \
             CODE_SIGNING_ALLOWED=NO build | tail -40
           test -d build/Release-watchos/RiseWatch.app
 
@@ -42,6 +51,8 @@ jobs:
         run: |
           xcodebuild -project Rise.xcodeproj -target Rise -sdk iphoneos \
             -configuration Release SYMROOT="$PWD/build" \
+            MARKETING_VERSION="${{ steps.v.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.v.outputs.build }}" \
             CODE_SIGNING_ALLOWED=NO build | tail -40
           test -d build/Release-iphoneos/Rise.app
 
@@ -55,14 +66,8 @@ jobs:
           ls -lh Rise.ipa
           unzip -l Rise.ipa | grep -E "Info.plist$"
 
-      - name: Version
-        id: v
-        run: |
-          echo "version=0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
-          echo "tag=v0.1.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
-
       - name: Make AltStore source
-        run: python3 scripts/make_source.py Rise.ipa "${{ steps.v.outputs.version }}" "${{ steps.v.outputs.tag }}" source.json
+        run: python3 scripts/make_source.py Rise.ipa "${{ steps.v.outputs.tag }}" source.json
 
       - uses: actions/upload-artifact@v4
         with:
